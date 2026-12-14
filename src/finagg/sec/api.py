@@ -899,11 +899,11 @@ def filter_original_filings(
 
     """
     end = pd.DatetimeIndex(df["end"])
-    filed = pd.DatetimeIndex(df["filed"])
-    filing_delay = filed - end
-    # Make sure filings occurs within 90 days of the reporting end date.
-    # Helps ensure each filing is the first filing and not an amendment.
-    mask = filing_delay.days <= 90
+    # Comparative columns in later filings and amendments report the same
+    # period again with a later filing date. Keep only the first filing for
+    # each (tag, period) below: this does not depend on a fixed filing delay,
+    # so late filers (a 10-K filed months after period end) are kept.
+    mask = pd.Series(True, index=df.index)
     if form:
         mask &= df["form"] == form
         # Not all filings contain a start date, but it can be helpful to
@@ -930,6 +930,9 @@ def filter_original_filings(
     if units:
         mask &= df["units"] == units
     df = df[mask]
+    keys = [c for c in ("tag", "units", "start", "end") if c in df]
+    first_filed = df.groupby(keys, dropna=False)["filed"].transform("min")
+    df = df[df["filed"] == first_filed]
     return (
         df.sort_values(["fy", "fp", "filed"])
         .groupby(["fy", "fp", "tag"], as_index=False)
